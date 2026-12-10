@@ -1,0 +1,38 @@
+-- Chạy toàn bộ file này trong Supabase > SQL Editor
+create table if not exists public.tables (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  red jsonb,
+  black jsonb,
+  board text not null,
+  turn int not null default 1,
+  last jsonb,
+  status text not null default 'wait' check (status in ('wait','play','over')),
+  result text not null default '',
+  tl int not null default 0,
+  inc int not null default 0,
+  clk jsonb not null,
+  v int not null default 0,
+  ts timestamptz not null default now()
+);
+
+create or replace function public.touch_ts() returns trigger language plpgsql as $$
+begin new.ts := now(); return new; end $$;
+drop trigger if exists tables_ts on public.tables;
+create trigger tables_ts before update on public.tables
+  for each row execute function public.touch_ts();
+
+alter table public.tables enable row level security;
+drop policy if exists "tables_read"   on public.tables;
+drop policy if exists "tables_insert" on public.tables;
+drop policy if exists "tables_update" on public.tables;
+drop policy if exists "tables_delete" on public.tables;
+create policy "tables_read"   on public.tables for select to anon using (true);
+create policy "tables_insert" on public.tables for insert to anon with check (true);
+create policy "tables_update" on public.tables for update to anon using (true) with check (true);
+create policy "tables_delete" on public.tables for delete to anon using (true);
+
+alter publication supabase_realtime add table public.tables;
+
+-- (Tùy chọn) tự xóa bàn cũ mỗi ngày, cần bật extension pg_cron:
+-- select cron.schedule('xoa-ban-cu','0 3 * * *',$$delete from public.tables where ts < now() - interval '2 days'$$);
