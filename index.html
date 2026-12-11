@@ -37,6 +37,45 @@ svg{display:block;width:100%;height:auto;touch-action:manipulation;cursor:pointe
 .act button{flex:1;padding:11px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;border:1.5px solid var(--btn);background:none;color:var(--fg)}
 .act button.pri{background:var(--btn);color:var(--btnfg)}
 button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.chat{margin-top:12px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card)}
+.cl{height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;font-size:14px;overscroll-behavior:contain;overflow-wrap:anywhere}
+.cl:empty::before{content:'Chưa có tin nhắn.';color:var(--muted)}
+.cm b{font-size:12px;margin-right:2px}
+.cm .sr{color:var(--accent)}.cm .sb{color:var(--fg)}.cm .sw{color:var(--muted)}
+.cm.me{padding-left:10px;border-left:3px solid var(--line)}
+.cin{display:flex;gap:8px;margin-top:8px}
+.cin input{flex:1;min-width:0;font:inherit;font-size:16px;padding:8px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg)}
+.cin button{padding:8px 14px;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;border:1.5px solid var(--btn);background:var(--btn);color:var(--btnfg)}
+.cn{font-size:12px;color:var(--accent);margin-top:4px}
+.cn:empty{display:none}
+.clk{position:relative}
+.em{display:inline-block;flex:none;vertical-align:middle;width:var(--s,32px);height:var(--s,32px);background-repeat:no-repeat;background-size:calc(var(--s,32px)*6) calc(var(--s,32px)*var(--r,4));background-position:calc(var(--s,32px)*var(--x,0)*-1) calc(var(--s,32px)*var(--y,0)*-1)}
+.cm.ec{display:flex;align-items:center;gap:6px}
+.ep{margin-top:8px;padding:4px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg)}
+.ept{display:flex;gap:4px;padding-bottom:4px;margin-bottom:4px;border-bottom:1.5px solid var(--line)}
+.ep .ept button{padding:3px 6px;border:1.5px solid transparent}
+.ep .ept button.on{border-color:var(--btn);background:var(--card)}
+.epg{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;max-height:150px;overflow-y:auto;overscroll-behavior:contain}
+.ep button{padding:2px;border:0;background:none;cursor:pointer;border-radius:8px;line-height:0}
+.ep button:hover{background:var(--line)}
+.cin .eb{background:none;border-color:var(--line);padding:2px 6px;line-height:0}
+.emo{position:absolute;left:50%;z-index:6;pointer-events:none;transform:translateX(-50%);animation:emo 2.6s ease both}
+.emo.up{bottom:100%;margin-bottom:4px}
+.emo.dn{top:100%;margin-top:4px}
+@keyframes emo{
+0%{transform:translateX(-50%) scale(0) rotate(-14deg);opacity:0}
+12%{transform:translateX(-50%) scale(1.25) rotate(7deg);opacity:1}
+22%{transform:translateX(-50%) scale(.95) rotate(-4deg)}
+34%{transform:translateX(-50%) scale(1.08) rotate(3deg)}
+48%{transform:translateX(-50%) scale(1) rotate(0)}
+84%{transform:translateX(-50%) scale(1);opacity:1}
+100%{transform:translateX(-50%) scale(.7);opacity:0}}
+@keyframes emof{0%,100%{opacity:0}10%,85%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.emo{animation-name:emof}}
+@media (min-width:1120px){
+.chat{position:fixed;left:16px;bottom:16px;width:260px;margin:0;box-shadow:0 2px 10px rgba(0,0,0,.18);z-index:5}
+.cl{height:300px}
+}
 </style>
 </head>
 <body>
@@ -60,6 +99,12 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 <div class="board"><svg id="bd" viewBox="0 0 520 576" role="img" aria-label="Bàn cờ tướng"></svg></div>
 <div class="clk" id="c0"><span id="n0"></span><b id="t0"></b></div>
 <div class="act"><button id="undo">Đi lại</button><button id="resign" hidden>Xin thua</button><button id="out" hidden>Rời bàn</button><button id="new" class="pri">Ván mới</button></div>
+<div class="chat" id="chat" hidden>
+<div class="cl" id="cl" aria-live="polite"></div>
+<div class="cn" id="cn"></div>
+<div class="ep" id="ep" hidden><div class="ept" id="ept"></div><div class="epg" id="epg"></div></div>
+<div class="cin"><button id="eb" class="eb" type="button" aria-label="Chọn emote" title="Emote"></button><input id="ci" maxlength="200" placeholder="Nhắn tin trong bàn…" autocomplete="off" enterkeyhint="send"><button id="cs">Gửi</button></div>
+</div>
 </div>
 </main>
 <script src="config.js"></script>
@@ -332,21 +377,21 @@ async function join(id,sit){
   }
   open(d);
 }
-function open(d){net={id:d.id,data:null,my:0,tmo:0};applyNet(d)}
+function open(d){net={id:d.id,data:null,my:0,tmo:0};applyNet(d);chatOpen(d.id)}
 async function resync(){
   if(!net||!sb)return;
   const r=await sb.from('tables').select('*').eq('id',net.id).maybeSingle();
   if(r.data)applyNet(r.data,true);else closed();
 }
-function closed(){net=null;flip=false;over=false;started=false;msg('Bàn đã đóng.');showNet();render()}
+function closed(){chatClose();net=null;flip=false;over=false;started=false;msg('Bàn đã đóng.');showNet();render()}
 function leave(){
-  net=null;flip=false;
+  chatClose();net=null;flip=false;
   const o=$('tm').querySelector('.on');tl=o?+o.dataset.t:600;
 }
 function showNet(){
   const n=mode==='net';
   $('lob').hidden=!(n&&!net);$('gm').hidden=n&&!net;
-  $('undo').hidden=n;$('out').hidden=!n;
+  $('undo').hidden=n;$('out').hidden=!n;$('chat').hidden=!(n&&net);
   $('resign').hidden=!(n&&net&&net.my&&!over);
   $('new').hidden=n&&!(net&&net.my&&over);
   $('new').textContent=n?'Ván mới (đổi quân)':'Ván mới';
@@ -432,6 +477,86 @@ $('resign').onclick=()=>{
   const d=net.data;
   sb.from('tables').update({status:'over',result:(net.my===1?'Đỏ':'Đen')+' xin thua. '+(net.my===1?'Đen':'Đỏ')+' thắng.',v:d.v+1}).eq('id',net.id).eq('v',d.v).then(()=>{});
 };
+
+const PK=[{f:'emotes.webp',n:22,r:4,i:15,t:'LoL'},{f:'blob.webp',n:40,r:7,i:9,t:'Cục xanh'},{f:'chuot.webp',n:26,r:5,i:2,t:'Chuột'}];
+let EN=0;PK.forEach(k=>{k.o=EN;EN+=k.n});
+const emoRe=/^\[e:(\d{1,3})\]$/;
+const emoN=t=>{const m=emoRe.exec(t),n=m?+m[1]:0;return n>=1&&n<=EN?n:0};
+function emoEl(n,sz,c){
+  const k=PK.find(k=>n>k.o&&n<=k.o+k.n),i=n-k.o-1,e=h('span','',c||'em');
+  e.style.cssText='--s:'+sz+'px;--r:'+k.r+';--x:'+(i%6)+';--y:'+((i/6)|0)+';background-image:url('+k.f+')';
+  e.setAttribute('role','img');e.setAttribute('aria-label','Emote '+n);
+  return e;
+}
+function emoShow(m){
+  const n=emoN(m.body);
+  if(!n||!net||m.table_id!==net.id||!m.side)return;
+  const i=m.side===1?0:1,j=flip?1-i:i,bar=$('c'+j),old=bar.querySelector('.emo');
+  if(old)old.remove();
+  const e=emoEl(n,96,'em emo '+(j?'dn':'up'));
+  e.addEventListener('animationend',()=>e.remove());
+  bar.append(e);
+}
+let chCh=null,chId=null,chMsgs=[],chT=0,chN=0;
+function chatOpen(id){
+  chatClose();chId=id;
+  chCh=sb.channel('chat-'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'table_id=eq.'+id},p=>chatAdd(p.new)).subscribe(st=>{if(st==='SUBSCRIBED')chatLoad(id)});
+}
+function chatClose(){
+  if(chCh&&sb)sb.removeChannel(chCh);
+  chCh=null;chId=null;chMsgs=[];
+  $('cl').textContent='';$('cn').textContent='';$('ep').hidden=true;
+}
+async function chatLoad(id){
+  const r=await sb.from('messages').select('*').eq('table_id',id).order('ts',{ascending:false}).limit(50);
+  if(id!==chId)return;
+  if(r.error){chatNote('Không tải được tin nhắn.');return}
+  r.data.forEach(m=>chatAdd(m,false,true));chatDraw(true);
+}
+function chatAdd(m,force,quiet){
+  if(!m||m.table_id!==chId||chMsgs.some(x=>x.id===m.id))return;
+  chMsgs.push(m);
+  chMsgs.sort((a,b)=>Date.parse(a.ts)-Date.parse(b.ts)||a.id-b.id);
+  if(chMsgs.length>100)chMsgs.shift();
+  if(!quiet){chatDraw(force||m.uid===uid);emoShow(m)}
+}
+function chatDraw(stick){
+  const L=$('cl'),near=L.scrollHeight-L.scrollTop-L.clientHeight<60;
+  L.textContent='';
+  chMsgs.forEach(m=>{
+    const e=h('div','','cm'+(m.uid===uid?' me':''));
+    const nb=h('b',m.name+(m.side===1?' (Đỏ)':m.side===-1?' (Đen)':' (xem)'),m.side===1?'sr':m.side===-1?'sb':'sw'),en=emoN(m.body);
+    if(en){e.classList.add('ec');e.append(nb,emoEl(en,40))}
+    else e.append(nb,document.createTextNode(' '+m.body));
+    L.append(e);
+  });
+  if(stick||near)L.scrollTop=L.scrollHeight;
+}
+function chatNote(t){
+  $('cn').textContent=t;const k=++chN;
+  setTimeout(()=>{if(k===chN)$('cn').textContent=''},3000);
+}
+async function chatSend(emo){
+  const i=$('ci'),t=emo?'[e:'+emo+']':i.value.trim().slice(0,200);
+  if(!t||!sb||!net)return;
+  if(Date.now()-chT<(emo?1500:800)){chatNote(emo?'Đợi một chút rồi gửi emote tiếp.':'Bạn nhắn hơi nhanh, đợi một chút.');return}
+  chT=Date.now();if(!emo)i.value='';
+  const id=net.id,r=await sb.from('messages').insert({table_id:id,uid,name:nick(),side:net.my,body:t}).select();
+  if(r.error){if(!emo&&!i.value)i.value=t;chatNote('Không gửi được tin nhắn.');return}
+  if(r.data&&r.data[0]&&id===chId)chatAdd(r.data[0],true);
+}
+$('cs').onclick=()=>chatSend();
+$('eb').append(emoEl(PK[0].o+PK[0].i,26));
+$('eb').onclick=()=>{const p=$('ep');p.hidden=!p.hidden};
+function epTab(t){
+  [...$('ept').children].forEach((x,j)=>x.classList.toggle('on',j===t));
+  const g=$('epg'),k=PK[t];g.textContent='';
+  for(let i=1;i<=k.n;i++){const n=k.o+i,bt=h('button','','');bt.type='button';bt.append(emoEl(n,36));bt.setAttribute('aria-label','Gửi emote '+n);bt.onclick=()=>{$('ep').hidden=true;chatSend(n)};g.append(bt)}
+  g.scrollTop=0;
+}
+PK.forEach((k,t)=>{const bt=h('button','','');bt.type='button';bt.title=k.t;bt.setAttribute('aria-label',k.t);bt.append(emoEl(k.o+k.i,26));bt.onclick=()=>epTab(t);$('ept').append(bt)});
+epTab(0);
+$('ci').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();chatSend()}});
 
 function fmt(x){x=Math.max(0,Math.ceil(x));return ((x/60)|0)+':'+String(x%60).padStart(2,'0')}
 function showClk(){
